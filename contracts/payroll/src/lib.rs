@@ -453,6 +453,119 @@ impl PayrollContract {
         Ok(())
     }
 
+    pub fn set_verifier(
+        env: Env,
+        admin: Address,
+        verifier: Address,
+    ) -> Result<(), PayrollError> {
+        Self::assert_initialized(&env)?;
+        admin.require_auth();
+        let stored_admin: Address = env
+            .storage()
+            .persistent()
+            .get(&key_admin())
+            .ok_or(PayrollError::NotInitialized)?;
+        if admin != stored_admin {
+            return Err(PayrollError::Unauthorized);
+        }
+
+        env.storage()
+            .persistent()
+            .set(&symbol_short!("verifier"), &verifier);
+
+        env.events().publish(
+            (symbol_short!("verifset"),),
+            verifier,
+        );
+
+        Ok(())
+    }
+
+    pub fn transfer_admin(
+        env: Env,
+        admin: Address,
+        new_admin: Address,
+    ) -> Result<(), PayrollError> {
+        Self::assert_initialized(&env)?;
+        admin.require_auth();
+        let stored_admin: Address = env
+            .storage()
+            .persistent()
+            .get(&key_admin())
+            .ok_or(PayrollError::NotInitialized)?;
+        if admin != stored_admin {
+            return Err(PayrollError::Unauthorized);
+        }
+
+        env.storage()
+            .persistent()
+            .set(&symbol_short!("pendadm"), &new_admin);
+
+        env.events().publish(
+            (symbol_short!("admxfer"),),
+            new_admin,
+        );
+
+        Ok(())
+    }
+
+    pub fn accept_admin(
+        env: Env,
+        new_admin: Address,
+    ) -> Result<(), PayrollError> {
+        Self::assert_initialized(&env)?;
+        new_admin.require_auth();
+        let pending: Address = env
+            .storage()
+            .persistent()
+            .get(&symbol_short!("pendadm"))
+            .ok_or(PayrollError::Unauthorized)?;
+        if new_admin != pending {
+            return Err(PayrollError::Unauthorized);
+        }
+
+        env.storage().persistent().set(&key_admin(), &new_admin);
+        env.storage().persistent().remove(&symbol_short!("pendadm"));
+
+        env.events().publish(
+            (symbol_short!("admacpt"),),
+            new_admin,
+        );
+
+        Ok(())
+    }
+
+    // Read-only config getters.
+    // Note: `token` is intentionally immutable after `initialize` so escrowed
+    // funds and payroll accounting cannot be switched to a different asset.
+    pub fn get_admin(env: Env) -> Result<Address, PayrollError> {
+        env.storage()
+            .persistent()
+            .get(&key_admin())
+            .ok_or(PayrollError::NotInitialized)
+    }
+
+    pub fn get_verifier(env: Env) -> Result<Address, PayrollError> {
+        env.storage()
+            .persistent()
+            .get(&symbol_short!("verifier"))
+            .ok_or(PayrollError::NotInitialized)
+    }
+
+    pub fn get_token(env: Env) -> Result<Address, PayrollError> {
+        env.storage()
+            .persistent()
+            .get(&symbol_short!("token"))
+            .ok_or(PayrollError::NotInitialized)
+    }
+
+    pub fn get_claim_contract(env: Env) -> Result<Address, PayrollError> {
+        env.storage()
+            .persistent()
+            .get(&key_claim())
+            .ok_or(PayrollError::NotInitialized)
+    }
+
     // -----------------------------------------------------------------------
     // Internal helpers
     // -----------------------------------------------------------------------
